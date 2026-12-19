@@ -82,7 +82,7 @@ export default function Home({ store, onEnter }: { store: Store; onEnter: (s: Se
             <label>
               Points to win
               <select value={settings.targetScore} onChange={num('targetScore')}>
-                {[6, 9, 12, 15, 20, 30].map((n) => <option key={n} value={n}>{n}</option>)}
+                {[6, 9, 12, 15, 20, 30, 40, 50].map((n) => <option key={n} value={n}>{n}</option>)}
                 <option value={0}>No limit (I'll end it)</option>
               </select>
             </label>

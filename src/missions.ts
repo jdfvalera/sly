@@ -84,8 +84,104 @@ const hard = [
   'Get {target} to do the worm, the robot or the moonwalk.',
 ];
 
+// House-weekend pack: kitchen, couch, TV, bedtime and mornings.
+const houseEasy = [
+  'Get someone to make you a drink or a snack.',
+  'Get someone to tell you what they dreamt about last night.',
+  'Get someone to say "good morning" to you.',
+  'Get someone to pick the next song.',
+  'Get someone to tell you their phone battery percentage.',
+  'Get someone to yawn.',
+  'Get someone to say "I\'m so full."',
+  'Get someone to tell you how they slept.',
+  'Get someone to share their snack with you.',
+  'Get someone to ask "what are we eating?"',
+  'Get {target} to refill your glass.',
+  'Get {target} to tell you their screen time.',
+  'Get someone to say "one more round" or "one more episode."',
+  'Get someone to turn a light on or off for you.',
+  'Get someone to say "wait, what?"',
+  'Get someone to check the weather for you.',
+  'Get someone to tell you the WiFi password.',
+  'Get someone to name their favorite snack.',
+  'Get someone to toss you something.',
+  'Get {target} to say "okay, last one."',
+  'Get someone to read the ingredients on a food package out loud.',
+  'Get someone to say "shh."',
+  'Get someone to show you their phone wallpaper.',
+  'Get someone to say "grabe."',
+  'Get someone to ask you to pass the remote.',
+  'Get someone to tell you what time they woke up.',
+];
+
+const houseMedium = [
+  'Get someone to help you wash the dishes or wipe the table.',
+  'Get someone to bring you a blanket or a pillow.',
+  'Get someone to hand you the TV remote.',
+  'Get someone to let you pick what everyone watches.',
+  'Get someone to cook or reheat something for you.',
+  'Get someone to taste a weird food combo you made.',
+  'Get someone to walk with you to another room for no real reason.',
+  'Get someone to tell you a scary story.',
+  'Get someone to rank everyone in the house at something.',
+  'Get someone to play a round of any game you suggest.',
+  'Get {target} to show you the last photo they took.',
+  'Get {target} to tell you their most-used emoji.',
+  'Get {target} to fix your hair or your collar.',
+  'Get someone to film a short video of you.',
+  'Get someone to act out a movie scene with you.',
+  'Get someone to tell you their childhood nickname.',
+  'Get someone to say "I\'m not even tired" after midnight.',
+  'Get someone to give up their spot on the couch for you.',
+  'Get someone to read their horoscope out loud.',
+  'Get someone to say who in the house they would bring to a deserted island.',
+  'Get {target} to make you a coffee or tea.',
+  'Get someone to make a toast.',
+  'Get someone to say "I\'m starving" before noon.',
+  'Get someone to do 10 jumping jacks with you.',
+  'Get someone to try a yoga pose.',
+  'Get someone to say "sana all."',
+  'Get someone to play a song on an instrument or a piano app.',
+  'Get someone to tell you their go-to karaoke song.',
+];
+
+const houseHard = [
+  'Get someone to give a 30-second speech about why you are the best.',
+  'Get someone to make you breakfast.',
+  'Get someone to do a dramatic slow-motion run across a room.',
+  'Get someone to serenade another player.',
+  'Get someone to wear a blanket like a cape.',
+  'Get someone to lie down flat on the floor.',
+  'Get someone to say "I love this group" out loud to everyone.',
+  'Get someone to video-call a friend or family member while you are there.',
+  'Get {target} to do a runway walk across the living room.',
+  'Get {target} to let you style their hair.',
+  'Get {target} to say "I surrender."',
+  'Get {target} to take out the trash for you.',
+  'Get someone to do an impression of another player.',
+  'Get someone to give a weather report like a TV news anchor.',
+  'Get two people to slow dance.',
+  'Get someone to say "I\'m the problem."',
+  'Get someone to fold a paper airplane and throw it.',
+  'Get someone to eat something with chopsticks that should not be eaten with chopsticks.',
+  'Get someone to start a group photo.',
+  'Get someone to sing a full chorus with you.',
+  'Get someone to tuck you in.',
+  'Get someone to do a cheer for you with your name in it.',
+  'Get {target} to give you their last bite of something.',
+  'Get someone to pretend to be your tour guide around the house.',
+];
+
 let n = 0;
 const make = (texts: string[], points: 1 | 2 | 3): MissionTemplate[] =>
   texts.map((text) => ({ id: `m${++n}`, text, points }));
 
-export const MISSIONS: MissionTemplate[] = [...make(easy, 1), ...make(medium, 2), ...make(hard, 3)];
+// Append new packs at the end so existing mission ids stay stable.
+export const MISSIONS: MissionTemplate[] = [
+  ...make(easy, 1),
+  ...make(medium, 2),
+  ...make(hard, 3),
+  ...make(houseEasy, 1),
+  ...make(houseMedium, 2),
+  ...make(houseHard, 3),
+];
