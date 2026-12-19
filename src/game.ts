@@ -1,5 +1,5 @@
 import type { Store, WithId } from './backend';
-import { MISSIONS } from './missions';
+import { DIFFICULTY_ODDS, MISSIONS, type MissionTemplate } from './missions';
 
 export type GameStatus = 'lobby' | 'playing' | 'ended';
 
@@ -40,6 +40,8 @@ export interface Hand {
 }
 
 export interface GotEvent {
+  /** 'got': byUid completed a mission on targetUid. 'caught': byUid was caught by targetUid. */
+  kind?: 'got' | 'caught';
   byUid: string;
   targetUid: string;
   text: string;
@@ -110,15 +112,27 @@ export async function kickPlayer(store: Store, code: string, uid: string) {
 function draw(hand: Hand, players: WithId<Player>[], me: string): Mission | null {
   const others = players.filter((p) => p.id !== me);
   const inHand = new Set(hand.missions.map((m) => m.templateId));
-  let pool = MISSIONS.filter((m) => !inHand.has(m.id));
-  if (others.length === 0) pool = pool.filter((m) => !m.text.includes('{target}'));
-  let fresh = pool.filter((m) => !hand.used.includes(m.id));
-  if (fresh.length === 0) {
-    hand.used = []; // deck exhausted: reshuffle
-    fresh = pool;
-  }
-  if (fresh.length === 0) return null;
-  const t = fresh[Math.floor(Math.random() * fresh.length)];
+  const usable = (m: MissionTemplate) => !inHand.has(m.id) && (others.length > 0 || !m.text.includes('{target}'));
+
+  // Unseen missions per difficulty; a difficulty whose deck is used up gets reshuffled.
+  const levels = ([1, 2, 3] as const).map((points) => {
+    const pool = MISSIONS.filter((m) => m.points === points && usable(m));
+    let fresh = pool.filter((m) => !hand.used.includes(m.id));
+    if (fresh.length === 0 && pool.length > 0) {
+      const ids = new Set(pool.map((m) => m.id));
+      hand.used = hand.used.filter((id) => !ids.has(id));
+      fresh = pool;
+    }
+    return { points, fresh };
+  }).filter((l) => l.fresh.length > 0);
+  if (levels.length === 0) return null;
+
+  // Pick a difficulty by its odds, then a random mission within it.
+  const total = levels.reduce((sum, l) => sum + DIFFICULTY_ODDS[l.points], 0);
+  let r = Math.random() * total;
+  const level = levels.find((l) => (r -= DIFFICULTY_ODDS[l.points]) < 0) ?? levels[levels.length - 1];
+  const t = level.fresh[Math.floor(Math.random() * level.fresh.length)];
+
   hand.used.push(t.id);
   const mission: Mission = {
     key: Math.random().toString(36).slice(2, 10),
@@ -201,14 +215,50 @@ export async function completeMission(
   return won;
 }
 
-/** Host only: reverse a reported mission (for disputes). */
+/** Report getting caught: lose the mission's points and draw a new one. */
+export async function caughtMission(
+  store: Store,
+  code: string,
+  key: string,
+  catcherUid: string,
+  players: WithId<Player>[],
+): Promise<number> {
+  let lost = 0;
+  const eventId = store.newId();
+  await store.transact(async (tx) => {
+    const game = await tx.get<Game>(gamePath(code));
+    const hand = await tx.get<Hand>(handPath(code, store.uid));
+    const me = await tx.get<Player>(playerPath(code, store.uid));
+    if (!game || !hand || !me) throw new Error('You are not in this game.');
+    if (game.status !== 'playing') throw new Error('The game is not running.');
+    const i = hand.missions.findIndex((m) => m.key === key);
+    if (i < 0) throw new Error('That mission is no longer in your hand.');
+    const mission = hand.missions[i];
+
+    hand.missions.splice(i, 1);
+    const next = draw(hand, players, store.uid);
+    if (next) hand.missions.splice(i, 0, next);
+    lost = mission.points;
+
+    const event: GotEvent = {
+      kind: 'caught', byUid: store.uid, targetUid: catcherUid, text: mission.text, points: mission.points, at: Date.now(),
+    };
+    tx.set(handPath(code, store.uid), hand);
+    tx.update(playerPath(code, store.uid), { score: me.score - mission.points });
+    tx.set(eventPath(code, eventId), event);
+  });
+  return lost;
+}
+
+/** Host only: reverse a reported mission or catch (for disputes). */
 export async function undoEvent(store: Store, code: string, eventId: string) {
   await store.transact(async (tx) => {
     const ev = await tx.get<GotEvent>(eventPath(code, eventId));
     if (!ev || ev.undone) return;
     const p = await tx.get<Player>(playerPath(code, ev.byUid));
     tx.update(eventPath(code, eventId), { undone: true });
-    if (p) tx.update(playerPath(code, ev.byUid), { score: Math.max(0, p.score - ev.points) });
+    const delta = ev.kind === 'caught' ? ev.points : -ev.points;
+    if (p) tx.update(playerPath(code, ev.byUid), { score: p.score + delta });
   });
 }
 

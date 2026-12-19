@@ -72,3 +72,24 @@ input:focus, select:focus { outline: 2px solid var(--accent); border-color: tran
 .choices button.chosen { background: var(--accent); color: #1d1208; }
 .spinner { width: 32px; height: 32px; border: 3px solid var(--surface-2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 2em auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+button.danger { background: var(--bad); color: #2a0b0b; width: 100%; }
+button.caught-btn { background: #3a2216; color: var(--accent); }
+button.link.swap { display: block; margin: 0.6em auto 0; font-size: 0.85rem; }
+.toast.caught { background: var(--accent); color: #2a1406; }
+.toast.caught .muted { color: #6b3410; }
+.feed li.caught { background: #2c1a1f; box-shadow: inset 3px 0 0 var(--bad); }
+.mini-stamp {
+  display: inline-block; font-size: 0.65rem; font-weight: 800; letter-spacing: 0.08em; color: var(--bad);
+  border: 2px solid var(--bad); border-radius: 6px; padding: 0.05em 0.4em; margin-right: 0.5em; transform: rotate(-4deg);
+}
+.pts-loss { color: var(--bad); font-weight: 700; }
+.stamp-overlay { place-items: center; background: #000b; }
+.stamp {
+  text-align: center; color: var(--bad); border: 6px solid var(--bad); border-radius: 22px; padding: 1.2em 2em;
+  background: #1c0f12; transform: rotate(-8deg); animation: slam 0.35s cubic-bezier(.2, 1.6, .4, 1);
+}
+.stamp-fox { font-size: 5rem; line-height: 1; }
+.stamp-text { font-size: 2.2rem; font-weight: 900; letter-spacing: 0.08em; margin-top: 0.15em; }
+.stamp-pts { font-size: 1.4rem; font-weight: 800; color: var(--text); margin-top: 0.2em; }
+@keyframes slam { from { transform: rotate(-8deg) scale(2.2); opacity: 0; } }

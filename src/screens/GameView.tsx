@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Store, WithId } from '../backend';
+import { DIFFICULTY_ODDS } from '../missions';
 import {
-  completeMission, endGame, ensureHand, kickPlayer, paths, ranked, startGame, swapMission, undoEvent,
+  caughtMission, completeMission, endGame, ensureHand, kickPlayer, paths, ranked, startGame, swapMission, undoEvent,
   type Game, type GotEvent, type Hand, type Mission, type Player,
 } from '../game';
 import type { Session } from '../session';
@@ -15,7 +16,7 @@ export default function GameView({ store, session, onLeave }: Props) {
   const [playersLoaded, setPlayersLoaded] = useState(false);
   const [events, setEvents] = useState<WithId<GotEvent>[]>([]);
   const [hand, setHand] = useState<Hand | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ kind: 'got' | 'caught'; text: string } | null>(null);
 
   useEffect(() => {
     const u1 = store.watchDoc<Game>(paths.gamePath(code), setGame);
@@ -45,10 +46,12 @@ export default function GameView({ store, session, onLeave }: Props) {
     for (const e of events) {
       if (seen.current.has(e.id)) continue;
       seen.current.add(e.id);
-      if (e.targetUid === store.uid && !e.undone) {
-        setToast(`${names[e.byUid] ?? 'Someone'} got you! "${e.text}"`);
-        navigator.vibrate?.(200);
-      }
+      if (e.targetUid !== store.uid || e.undone) continue;
+      const who = names[e.byUid] ?? 'Someone';
+      setToast(e.kind === 'caught'
+        ? { kind: 'caught', text: `You caught ${who}! They were trying to: "${e.text}"` }
+        : { kind: 'got', text: `${who} got you! "${e.text}"` });
+      navigator.vibrate?.(200);
     }
   }, [events, names, store.uid]);
 
@@ -72,8 +75,9 @@ export default function GameView({ store, session, onLeave }: Props) {
       </header>
 
       {toast && (
-        <div className="toast" onClick={() => setToast(null)}>
-          <b>😱 Got got!</b> {toast}<span className="muted"> (tap to dismiss)</span>
+        <div className={`toast ${toast.kind}`} onClick={() => setToast(null)}>
+          <b>{toast.kind === 'caught' ? '🦊 Nice catch!' : '😱 Got got!'}</b> {toast.text}
+          <span className="muted"> (tap to dismiss)</span>
         </div>
       )}
 
@@ -133,6 +137,8 @@ function Play({ store, code, game, players, me, hand, events, names, isHost }: {
 }) {
   const [tab, setTab] = useState<'missions' | 'scores' | 'feed'>('missions');
   const [reporting, setReporting] = useState<Mission | null>(null);
+  const [caught, setCaught] = useState<Mission | null>(null);
+  const [stamp, setStamp] = useState<number | null>(null);
   const [hidden, setHidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = events.filter((e) => !e.undone).length;
@@ -154,7 +160,10 @@ function Play({ store, code, game, players, me, hand, events, names, isHost }: {
       {tab === 'missions' && (
         <>
           <div className="row between">
-            <p className="muted small">Keep these secret! {game.settings.targetScore ? `First to ${game.settings.targetScore} wins.` : ''}</p>
+            <p className="muted small">
+              Keep these secret! {game.settings.targetScore ? `First to ${game.settings.targetScore} wins.` : ''}
+              <br />Odds: {pct(1)} easy · {pct(2)} medium · {pct(3)} hard
+            </p>
             <button className="link" onClick={() => setHidden(!hidden)}>{hidden ? 'Show' : 'Hide'}</button>
           </div>
           {!hand && <div className="spinner" />}
@@ -164,8 +173,11 @@ function Play({ store, code, game, players, me, hand, events, names, isHost }: {
               <p className={hidden ? 'blur' : ''}>{m.text}</p>
               <div className="row">
                 <button className="primary" onClick={() => setReporting(m)}>Got 'em!</button>
-                {me.swapsLeft > 0 && <button onClick={() => swap(m)}>Swap ({me.swapsLeft})</button>}
+                <button className="caught-btn" onClick={() => setCaught(m)}>Caught 🦊</button>
               </div>
+              {me.swapsLeft > 0 && (
+                <button className="link swap" onClick={() => swap(m)}>Swap this mission ({me.swapsLeft} left)</button>
+              )}
             </article>
           ))}
         </>
@@ -178,6 +190,36 @@ function Play({ store, code, game, players, me, hand, events, names, isHost }: {
         <button className="link block" onClick={() => confirm('End the game for everyone?') && endGame(store, code)}>
           End game
         </button>
+      )}
+
+      {caught && (
+        <ReportDialog
+          caught
+          mission={caught}
+          players={players.filter((p) => p.id !== me.id)}
+          onCancel={() => setCaught(null)}
+          onConfirm={async (catcher) => {
+            try {
+              const lost = await caughtMission(store, code, caught.key, catcher, players);
+              setStamp(lost);
+              navigator.vibrate?.([100, 50, 100]);
+              setTimeout(() => setStamp(null), 2600);
+            } catch (e) {
+              setError((e as Error).message);
+            }
+            setCaught(null);
+          }}
+        />
+      )}
+
+      {stamp !== null && (
+        <div className="overlay stamp-overlay" onClick={() => setStamp(null)}>
+          <div className="stamp">
+            <div className="stamp-fox">🦊</div>
+            <div className="stamp-text">GOT CAUGHT</div>
+            <div className="stamp-pts">−{stamp} pt{stamp === 1 ? '' : 's'}</div>
+          </div>
+        </div>
       )}
 
       {reporting && (
@@ -199,27 +241,29 @@ function Play({ store, code, game, players, me, hand, events, names, isHost }: {
   );
 }
 
-function ReportDialog({ mission, players, onCancel, onConfirm }: {
-  mission: Mission; players: WithId<Player>[]; onCancel: () => void; onConfirm: (uid: string) => Promise<void>;
+const pct = (p: 1 | 2 | 3) => `${Math.round(DIFFICULTY_ODDS[p] * 100)}%`;
+
+function ReportDialog({ mission, players, onCancel, onConfirm, caught = false }: {
+  mission: Mission; players: WithId<Player>[]; onCancel: () => void; onConfirm: (uid: string) => Promise<void>; caught?: boolean;
 }) {
   const [target, setTarget] = useState(mission.targetUid ?? '');
   const [busy, setBusy] = useState(false);
   return (
     <div className="overlay" onClick={onCancel}>
       <div className="dialog" onClick={(e) => e.stopPropagation()}>
-        <h3>Who did you get?</h3>
+        <h3>{caught ? '🦊 Who caught you?' : 'Who did you get?'}</h3>
         <p className="muted">{mission.text}</p>
         <div className="choices">
           {players.map((p) => (
-            <button key={p.id} className={target === p.id ? 'chosen' : ''} disabled={!!mission.targetUid && mission.targetUid !== p.id} onClick={() => setTarget(p.id)}>
+            <button key={p.id} className={target === p.id ? 'chosen' : ''} disabled={!caught && !!mission.targetUid && mission.targetUid !== p.id} onClick={() => setTarget(p.id)}>
               {p.name}
             </button>
           ))}
         </div>
         <div className="row">
           <button onClick={onCancel}>Cancel</button>
-          <button className="primary" disabled={!target || busy} onClick={() => { setBusy(true); onConfirm(target); }}>
-            Claim {mission.points} pt{mission.points > 1 ? 's' : ''}
+          <button className={caught ? 'danger' : 'primary'} disabled={!target || busy} onClick={() => { setBusy(true); onConfirm(target); }}>
+            {caught ? 'Lose' : 'Claim'} {mission.points} pt{mission.points > 1 ? 's' : ''}
           </button>
         </div>
       </div>
@@ -247,12 +291,22 @@ function Feed({ events, names, canUndo, onUndo }: {
   return (
     <ul className="list feed">
       {events.map((e) => (
-        <li key={e.id} className={e.undone ? 'undone' : ''}>
-          <div>
-            <b>{names[e.byUid] ?? '?'}</b> got <b>{names[e.targetUid] ?? '?'}</b> <span className="pts-inline">+{e.points}</span>
-            <div className="muted small">{e.text}</div>
-          </div>
-          {canUndo && !e.undone && <button className="link" onClick={() => confirm('Undo this claim and remove the points?') && onUndo(e.id)}>undo</button>}
+        <li key={e.id} className={`${e.undone ? 'undone' : ''} ${e.kind === 'caught' ? 'caught' : ''}`}>
+          {e.kind === 'caught' ? (
+            <div>
+              <span className="mini-stamp">🦊 GOT CAUGHT</span>
+              <b>{names[e.byUid] ?? '?'}</b> got caught by <b>{names[e.targetUid] ?? '?'}</b> <span className="pts-loss">−{e.points}</span>
+              <div className="muted small">Was trying to: {e.text}</div>
+            </div>
+          ) : (
+            <div>
+              <b>{names[e.byUid] ?? '?'}</b> got <b>{names[e.targetUid] ?? '?'}</b> <span className="pts-inline">+{e.points}</span>
+              <div className="muted small">{e.text}</div>
+            </div>
+          )}
+          {canUndo && !e.undone && (
+            <button className="link" onClick={() => confirm(e.kind === 'caught' ? 'Undo this catch and give the points back?' : 'Undo this claim and remove the points?') && onUndo(e.id)}>undo</button>
+          )}
           {e.undone && <span className="tag">undone</span>}
         </li>
       ))}

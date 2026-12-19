@@ -107,8 +107,9 @@ export default function Home({ store, onEnter }: { store: Store; onEnter: (s: Se
           <li>Everyone joins with the game code on their own phone.</li>
           <li>You get secret missions like "Get someone to sing a line of a song."</li>
           <li>Pull it off without them noticing, then tap <b>Got 'em!</b> and pick who you got.</li>
-          <li>Harder missions are worth more. First to the target score wins.</li>
-          <li>Caught trying? Laugh it off, or spend a swap for a new mission.</li>
+          <li>Easy missions are 1 point, medium 2, hard 3. Hard ones come up less often.</li>
+          <li>Caught in the act? Tap <b>Caught 🦊</b>: you lose that mission's points and draw a new one.</li>
+          <li>Stuck with an impossible one? Spend a swap. First to the target score wins.</li>
         </ol>
       </section>
     </main>
