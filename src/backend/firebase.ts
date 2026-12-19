@@ -13,8 +13,8 @@ import {
 import type { Store, Tx, WithId } from './store';
 import { firebaseConfig } from './config';
 
-export async function createFirebaseStore(): Promise<Store> {
-  const app = initializeApp(firebaseConfig);
+export async function createFirebaseStore(appName?: string): Promise<Store> {
+  const app = initializeApp(firebaseConfig, appName);
   const auth = getAuth(app);
   const db = getFirestore(app);
 
